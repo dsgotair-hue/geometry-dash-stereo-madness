@@ -55,11 +55,11 @@ function snapRotation(rotation) {
  * @param {number} groundY  y-coordinate of the ground surface (top of ground)
  * @returns {{ cubeState: object, event: null | 'death' | 'win' }}
  */
-export function updatePhysics(cubeState, levelData, deltaTime, jumpRequested, groundY) {
+export function updatePhysics(cubeState, levelData, deltaTime, spaceHeld, groundY) {
   let { x, y, vy, rotation, onGround, width, height, scrollX } = cubeState
 
   // ── Horizontal scroll ──────────────────────────────────────────────────────
-  scrollX += 350 * deltaTime
+  scrollX += 520 * deltaTime
 
   // ── Win detection ──────────────────────────────────────────────────────────
   if (scrollX >= LEVEL_LENGTH_PX) {
@@ -69,35 +69,38 @@ export function updatePhysics(cubeState, levelData, deltaTime, jumpRequested, gr
     }
   }
 
-  // ── Jump ───────────────────────────────────────────────────────────────────
-  const jumped = onGround && jumpRequested
-  if (jumped) {
-    vy = -600
+  // ── Flight: hold space = lift, release = gravity ───────────────────────────
+  const LIFT = -900
+  const GRAVITY = 1400
+  const MAX_FLY_Y = 40 // don't go above this y
+
+  if (spaceHeld) {
+    vy += LIFT * deltaTime
     onGround = false
+  } else {
+    vy += GRAVITY * deltaTime
   }
 
-  // ── Gravity (skip the frame a jump is initiated) ───────────────────────────
-  if (!onGround && !jumped) {
-    vy += 1400 * deltaTime
-  }
+  // Clamp upward speed
+  if (vy < -600) vy = -600
 
   // ── Vertical position update ───────────────────────────────────────────────
   const prevY = y
   y += vy * deltaTime
 
-  // ── Airborne rotation ──────────────────────────────────────────────────────
-  if (!onGround) {
-    rotation += 360 * deltaTime
+  // Ceiling clamp
+  if (y < MAX_FLY_Y) {
+    y = MAX_FLY_Y
+    vy = 0
   }
 
   // ── Ground clamping ────────────────────────────────────────────────────────
   if (y + height >= groundY) {
     y = groundY - height
     vy = 0
-    if (!onGround) {
-      rotation = snapRotation(rotation)
-    }
     onGround = true
+  } else {
+    onGround = false
   }
 
   // ── Collision detection ────────────────────────────────────────────────────
@@ -114,20 +117,19 @@ export function updatePhysics(cubeState, levelData, deltaTime, jumpRequested, gr
     const screenObj = { ...obj, x: obj.x - scrollX }
     if (!checkAABB(hitbox, screenObj)) continue
 
-    if (obj.type === 'spike' || obj.type === 'block') {
-      // Obstacle → death
+    if (obj.type === 'spike') {
+      // Spike → always death
       return {
         cubeState: { x, y, vy, rotation, onGround, width, height, scrollX },
         event: 'death',
       }
     }
 
-    if (obj.type === 'platform') {
-      // Determine if the cube was above the platform top last frame
+    if (obj.type === 'block' || obj.type === 'platform') {
+      // Land on top → survive, side/bottom → death
       const wasAbove = prevBottom <= screenObj.y
 
       if (wasAbove) {
-        // Land on top of platform
         y = screenObj.y - height
         vy = 0
         if (!onGround) {
@@ -135,7 +137,6 @@ export function updatePhysics(cubeState, levelData, deltaTime, jumpRequested, gr
         }
         onGround = true
       } else {
-        // Side or bottom collision → death
         return {
           cubeState: { x, y, vy, rotation, onGround, width, height, scrollX },
           event: 'death',

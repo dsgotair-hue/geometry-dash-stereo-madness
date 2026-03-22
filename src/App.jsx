@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import GameCanvas from './GameCanvas.jsx'
 import HUD from './HUD.jsx'
 import StartScreen from './screens/StartScreen.jsx'
@@ -14,6 +14,18 @@ export default function App() {
   const [deathTime, setDeathTime] = useState(0)
 
   const gameCanvasRef = useRef(null)
+
+  useEffect(() => {
+    function updateScale() {
+      const scaleX = window.innerWidth / 800
+      const scaleY = window.innerHeight / 480
+      const scale = Math.min(scaleX, scaleY)
+      document.documentElement.style.setProperty('--game-scale', scale)
+    }
+    updateScale()
+    window.addEventListener('resize', updateScale)
+    return () => window.removeEventListener('resize', updateScale)
+  }, [])
 
   function handleStart() {
     gameCanvasRef.current.startGame()
@@ -48,7 +60,22 @@ export default function App() {
   }
 
   return (
-    <div style={{ position: 'relative', width: '800px', height: '480px', margin: '0 auto' }}>
+    <div style={{
+      position: 'fixed',
+      inset: 0,
+      background: '#000',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    }}>
+      <div style={{
+        position: 'relative',
+        width: '800px',
+        height: '480px',
+        transformOrigin: 'center center',
+        transform: `scale(var(--game-scale, 1))`,
+      }} id="game-root">
       <GameCanvas
         ref={gameCanvasRef}
         onDeath={handleDeath}
@@ -94,6 +121,7 @@ export default function App() {
           Web Audio API is not supported in your browser. Using audio fallback.
         </div>
       )}
+    </div>
     </div>
   )
 }
